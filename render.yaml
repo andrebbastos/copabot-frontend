@@ -1,0 +1,22 @@
+# Blueprint do Render: publica este frontend como Static Site (só HTML, CSS e JS; nenhum código do backend).
+# No Render: New > Blueprint > escolha este repositório.
+services:
+  - type: web
+    name: copabot               # vira https://copabot.onrender.com (deve estar no CORS_ORIGINS da API)
+    runtime: static
+    buildCommand: echo "Site estatico, nada para compilar"
+    staticPublishPath: .
+    headers:
+      # Política de segurança: scripts só do próprio site e chamadas de rede só para APIs do Render
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://*.onrender.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
