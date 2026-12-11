@@ -18,6 +18,9 @@ Site do **CopaBot**, o chatbot especialista em **Copa do Mundo de futebol**. Fei
 - Tema de futebol: gramado com linhas de campo, confetes, bola quicando, tema claro e escuro (noite de estádio).
 - Sons gerados pelo navegador, sem arquivos: toque na bola, chute ao enviar, apito do árbitro na resposta e torcida ao entrar. Um botão no menu desliga os sons.
 - Funciona no computador e no celular (menu lateral vira gaveta).
+- **Quiz interativo**: peça "faça um quiz de 5 perguntas sobre a Copa de 2002". As perguntas aparecem com botões; no fim o site mostra o placar, o gabarito e a explicação de cada resposta. O progresso fica salvo no navegador.
+- Tabelas largas ganham uma moldura com rolagem lateral, sem quebrar palavras no meio.
+- Aviso fixo sob a caixa de pergunta: "O CopaBot pode cometer erros. Confira informações importantes."
 
 ## A constante `API_URL`
 
@@ -70,6 +73,7 @@ O endereço do site (aqui: `https://copabot-mzii.onrender.com`) precisa estar no
 
 - O site só tem HTML, CSS e JS. Nenhum código do backend, nenhuma chave de API.
 - As respostas da IA são formatadas pelo markdown-it com HTML desativado, o que protege contra XSS.
+- O quiz é montado só com `textContent` (nunca `innerHTML` com texto da IA), então perguntas e opções não viram código.
 - O token de login fica no navegador e vai no cabeçalho `Authorization`. Sair apaga o token.
 - A API só aceita pedidos dos endereços cadastrados no `CORS_ORIGINS` do backend.
 

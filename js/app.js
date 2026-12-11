@@ -18,13 +18,15 @@ const API = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) ? API_
   /* =======================================================================
      1. ESTADO E UTILITÁRIOS
      ======================================================================= */
-  const CHAVES = { token: "copabot.token", tema: "copabot.tema", som: "copabot.som", ajudaVista: "copabot.ajuda." };
+  const CHAVES = { token: "copabot.token", tema: "copabot.tema", som: "copabot.som", ajudaVista: "copabot.ajuda.", quiz: "copabot.quiz." };
   const MAX_CARACTERES = 2000;
   const SUGESTOES = [
     ["Maiores campeões", "Quais seleções mais venceram a Copa do Mundo e em quais anos?"],
     ["Artilheiros", "Quem são os maiores artilheiros da história das Copas?"],
     ["Defesas menos vazadas", "Quais seleções e goleiros tiveram as defesas menos vazadas em Copas?"],
     ["Sedes e finais", "Monte uma tabela com todas as sedes, campeões e placares das finais."],
+    ["Copa de 2026", "Como foi a Copa do Mundo de 2026? Quem foi o campeão e o artilheiro?"],
+    ["Quiz da Copa", "Faça um quiz de 5 perguntas sobre as finais de Copa do Mundo."],
   ];
 
   const estado = {
@@ -44,6 +46,7 @@ const API = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) ? API_
 
   function lerLocal(chave, padrao) { try { const v = localStorage.getItem(chave); return v === null ? padrao : v; } catch { return padrao; } }
   function gravarLocal(chave, valor) { try { if (valor === null) localStorage.removeItem(chave); else localStorage.setItem(chave, valor); } catch { /* navegação privada */ } }
+  function lerJSON(chave) { try { return JSON.parse(lerLocal(chave, "null")); } catch { return null; } }
 
   let timerToast;
   function toast(texto, erro = false) {
@@ -206,10 +209,216 @@ const API = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) ? API_
       tokens[i].attrSet("rel", "noopener noreferrer");
       return abrirLink(tokens, i, opcoes, env, self);
     };
+    // Tabelas ficam numa moldura que rola para o lado no celular, em vez de espremer as colunas
+    md.renderer.rules.table_open = () => '<div class="tabela-rolagem" tabindex="0" role="region" aria-label="Tabela"><table>\n';
+    md.renderer.rules.table_close = () => "</table></div>\n";
+    // Bloco ```quiz vira um espaço reservado; o quiz com botões é montado depois (criarQuiz)
+    const blocoCodigo = md.renderer.rules.fence;
+    md.renderer.rules.fence = (tokens, i, opcoes, env, self) => {
+      if (tokens[i].info.trim().toLowerCase() !== "quiz") return blocoCodigo(tokens, i, opcoes, env, self);
+      return vagaQuiz(env, tokens[i].content);
+    };
   } else {
     console.warn("[CopaBot] markdown-it não carregou; as respostas aparecerão como texto simples.");
   }
-  const formatar = (texto) => (md ? md.render(texto || "") : "<p>" + esc(texto).replace(/\n/g, "<br>") + "</p>");
+  function vagaQuiz(env, corpo) {
+    env.quizzes = env.quizzes || [];
+    env.quizzes.push(corpo);
+    return `<div class="quiz-vaga" data-quiz="${env.quizzes.length - 1}"></div>`;
+  }
+  const BLOCO_QUIZ = /```quiz[ \t]*\r?\n([\s\S]*?)```/g;
+  // env recolhe os quizzes encontrados no texto (o gabarito nunca vira HTML)
+  function formatar(texto, env = {}) {
+    if (md) return md.render(texto || "", env);
+    return (texto || "").split(/```quiz[ \t]*\r?\n([\s\S]*?)```/).map((parte, i) => {
+      if (i % 2) return vagaQuiz(env, parte);
+      return parte.trim() ? "<p>" + esc(parte.trim()).replace(/\n/g, "<br>") + "</p>" : "";
+    }).join("");
+  }
+
+  /* =======================================================================
+     5b. QUIZ INTERATIVO: botões para responder; placar e gabarito só no fim
+     ======================================================================= */
+  const LETRAS = "ABCDE";
+
+  // Confere o JSON do quiz que veio da IA (o backend já validou; aqui é a segunda checagem)
+  function lerQuiz(corpo) {
+    try {
+      const q = JSON.parse(corpo);
+      const valido = q && Array.isArray(q.perguntas) && q.perguntas.length > 0 && q.perguntas.every((p) =>
+        p && typeof p.pergunta === "string" && Array.isArray(p.opcoes) && p.opcoes.length >= 2 &&
+        p.opcoes.length <= LETRAS.length && Number.isInteger(p.correta) && p.correta >= 0 && p.correta < p.opcoes.length);
+      return valido ? q : null;
+    } catch { return null; }
+  }
+
+  // Texto do botão "Copiar": perguntas e opções, sem o gabarito
+  function textoParaCopiar(conteudo) {
+    return (conteudo || "").replace(BLOCO_QUIZ, (_, corpo) => {
+      const q = lerQuiz(corpo);
+      if (!q) return "";
+      return (q.titulo || "Quiz da Copa") + "\n\n" + q.perguntas.map((p, i) =>
+        `${i + 1}. ${p.pergunta}\n` + p.opcoes.map((o, j) => `   ${LETRAS[j]}) ${o}`).join("\n")).join("\n\n");
+    });
+  }
+
+  // Monta o quiz. "chave" identifica o quiz para guardar o progresso neste navegador.
+  function criarQuiz(corpo, chave) {
+    const quiz = lerQuiz(corpo);
+    const caixa = document.createElement("section");
+    caixa.className = "quiz";
+    if (!quiz) {
+      caixa.classList.add("quiz-invalido");
+      caixa.textContent = "Não foi possível exibir este quiz. Peça um novo ao CopaBot.";
+      return caixa;
+    }
+    const total = quiz.perguntas.length;
+    const salvo = chave ? lerJSON(CHAVES.quiz + chave) : null;
+    const respostaValida = (r, i) => (Number.isInteger(r) && r >= 0 && r < quiz.perguntas[i].opcoes.length ? r : null);
+    const st = { atual: 0, respostas: Array(total).fill(null), fim: false };
+    if (salvo && Array.isArray(salvo.respostas) && salvo.respostas.length === total) {
+      st.respostas = salvo.respostas.map(respostaValida);
+      st.fim = salvo.fim === true && st.respostas.every((r) => r !== null);
+      st.atual = Math.max(0, st.respostas.indexOf(null));
+    }
+    const salvar = () => { if (chave) gravarLocal(CHAVES.quiz + chave, JSON.stringify({ respostas: st.respostas, fim: st.fim })); };
+
+    caixa.innerHTML = `
+      <header class="quiz-topo"><span class="quiz-icone" aria-hidden="true">${icone("i-taca")}</span>
+        <h3 class="quiz-titulo"></h3><span class="quiz-passo" aria-live="polite"></span></header>
+      <div class="quiz-barra" aria-hidden="true"><i></i></div>
+      <div class="quiz-palco"></div>`;
+    caixa.querySelector(".quiz-titulo").textContent = quiz.titulo || "Quiz da Copa";
+    const palco = caixa.querySelector(".quiz-palco");
+    const passo = caixa.querySelector(".quiz-passo");
+    const barra = caixa.querySelector(".quiz-barra i");
+    const progresso = () => { barra.style.transform = `scaleX(${st.fim ? 1 : st.respostas.filter((r) => r !== null).length / total})`; };
+    const paragrafo = (classe, rotulo, texto) => {
+      const p = document.createElement("p");
+      p.className = classe;
+      if (rotulo) { const b = document.createElement("b"); b.textContent = rotulo + " "; p.appendChild(b); }
+      p.appendChild(document.createTextNode(texto));
+      return p;
+    };
+
+    function desenharPergunta(focar) {
+      const p = quiz.perguntas[st.atual];
+      const ultima = st.atual === total - 1;
+      passo.textContent = `Pergunta ${st.atual + 1} de ${total}`;
+      progresso();
+      palco.innerHTML = `
+        <p class="quiz-pergunta"></p>
+        <div class="quiz-opcoes" role="group" aria-label="Opções de resposta"></div>
+        <div class="quiz-rodape">
+          <button class="btn btn-sm btn-contorno" type="button" data-anterior>Anterior</button>
+          <button class="btn btn-sm btn-primario" type="button" data-proxima>${ultima ? icone("i-apito") + "Ver resultado" : "Próxima"}</button>
+        </div>`;
+      palco.querySelector(".quiz-pergunta").textContent = p.pergunta;
+      const grupo = palco.querySelector(".quiz-opcoes");
+      const anterior = palco.querySelector("[data-anterior]");
+      const proxima = palco.querySelector("[data-proxima]");
+      const atualizarBotoes = () => { anterior.disabled = st.atual === 0; proxima.disabled = st.respostas[st.atual] === null; };
+      p.opcoes.forEach((texto, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "quiz-opcao";
+        b.setAttribute("aria-pressed", String(st.respostas[st.atual] === i));
+        b.innerHTML = `<span class="quiz-letra" aria-hidden="true">${LETRAS[i]}</span><span class="quiz-opcao-texto"></span>`;
+        b.querySelector(".quiz-opcao-texto").textContent = texto;
+        b.addEventListener("click", () => {
+          st.respostas[st.atual] = i;
+          salvar();
+          Som.tocar("clique");
+          grupo.querySelectorAll(".quiz-opcao").forEach((o, j) => o.setAttribute("aria-pressed", String(j === i)));
+          atualizarBotoes();
+          progresso();
+        });
+        grupo.appendChild(b);
+      });
+      anterior.addEventListener("click", () => { st.atual -= 1; desenharPergunta(true); });
+      proxima.addEventListener("click", () => {
+        if (!ultima) { st.atual += 1; desenharPergunta(true); return; }
+        const pendente = st.respostas.indexOf(null);
+        if (pendente >= 0) { st.atual = pendente; desenharPergunta(true); return; }
+        st.fim = true;
+        salvar();
+        desenharResultado(true);
+      });
+      atualizarBotoes();
+      if (focar) (grupo.querySelector('[aria-pressed="true"]') || grupo.firstElementChild).focus({ preventScroll: true });
+    }
+
+    function desenharResultado(comemorar) {
+      const acertos = st.respostas.filter((r, i) => r === quiz.perguntas[i].correta).length;
+      const nota = acertos / total;
+      passo.textContent = "Resultado";
+      progresso();
+      palco.innerHTML = `
+        <div class="quiz-placar"><strong>${acertos}<small>/${total}</small></strong><p></p></div>
+        <ol class="quiz-revisao"></ol>
+        <div class="quiz-rodape">
+          <button class="btn btn-sm btn-contorno" type="button" data-refazer>${icone("i-recarregar")}Refazer quiz</button>
+          <button class="btn btn-sm btn-primario" type="button" data-novo>${icone("i-apito")}Novo quiz</button>
+        </div>`;
+      palco.querySelector(".quiz-placar p").textContent =
+        nota === 1 ? "Gabaritou! Nível craque de Copa do Mundo." :
+        nota >= 0.7 ? "Golaço! Você manja muito de Copa." :
+        nota >= 0.4 ? "Bom jogo! Dá para buscar a virada no próximo." :
+        "Hora de rever os melhores momentos das Copas.";
+      const lista = palco.querySelector(".quiz-revisao");
+      quiz.perguntas.forEach((p, i) => {
+        const certo = st.respostas[i] === p.correta;
+        const li = document.createElement("li");
+        li.className = certo ? "certo" : "errado";
+        li.innerHTML = `<span class="quiz-marca">${icone(certo ? "i-check" : "i-x")}<span class="vh">${certo ? "Acertou" : "Errou"}</span></span><div class="quiz-rev"></div>`;
+        const rev = li.querySelector(".quiz-rev");
+        rev.appendChild(paragrafo("quiz-rev-pergunta", "", `${i + 1}. ${p.pergunta}`));
+        rev.appendChild(paragrafo("quiz-rev-resposta", "Sua resposta:", p.opcoes[st.respostas[i]] ?? "sem resposta"));
+        if (!certo) rev.appendChild(paragrafo("quiz-rev-certa", "Resposta certa:", p.opcoes[p.correta]));
+        if (p.explicacao) rev.appendChild(paragrafo("quiz-rev-explica", "", p.explicacao));
+        lista.appendChild(li);
+      });
+      palco.querySelector("[data-refazer]").addEventListener("click", () => {
+        Object.assign(st, { atual: 0, respostas: Array(total).fill(null), fim: false });
+        salvar();
+        desenharPergunta(true);
+      });
+      palco.querySelector("[data-novo]").addEventListener("click", () => {
+        if (estado.enviando) { toast("Espere a resposta atual terminar."); return; }
+        enviar(`Faça outro quiz de ${total} perguntas sobre Copas do Mundo, diferente do "${quiz.titulo || "Quiz da Copa"}".`);
+      });
+      if (comemorar) {
+        Som.tocar("resposta");
+        if (nota >= 0.7) soltarConfetes(caixa);
+        palco.querySelector("[data-refazer]").focus({ preventScroll: true });
+        caixa.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
+
+    (st.fim ? desenharResultado : desenharPergunta)(false);
+    return caixa;
+  }
+
+  // Comemoração rápida dentro do quiz (some sozinha; desligada com "reduzir movimento")
+  function soltarConfetes(caixa) {
+    const area = document.createElement("div");
+    area.className = "confetes quiz-confetes";
+    area.setAttribute("aria-hidden", "true");
+    const cores = ["var(--confete-1)", "var(--brand)", "var(--confete-3)"];
+    for (let i = 0; i < 24; i++) {
+      const c = document.createElement("span");
+      c.className = "confete";
+      c.style.setProperty("--x", Math.random() * 100 + "%");
+      c.style.setProperty("--cor", cores[i % cores.length]);
+      c.style.setProperty("--d", 1.6 + Math.random() * 1.2 + "s");
+      c.style.setProperty("--atraso", Math.random() * 0.4 + "s");
+      c.style.setProperty("--deriva", (Math.random() * 80 - 40) + "px");
+      c.style.setProperty("--giro", (Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 360) + "deg");
+      area.appendChild(c);
+    }
+    caixa.appendChild(area);
+    setTimeout(() => area.remove(), 3200);
+  }
 
   /* =======================================================================
      6. INICIALIZAÇÃO: acorda o servidor e restaura a sessão
@@ -520,12 +729,18 @@ const API = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) ? API_
       return el;
     }
     el.className = "msg msg-ia";
+    const env = {};
     el.innerHTML = `<span class="avatar-ia" aria-hidden="true"><svg><use href="#logo"/></svg></span>
-      <div class="corpo-ia"><span class="nome-ia">CopaBot</span><div class="md">${formatar(m.conteudo)}</div>
+      <div class="corpo-ia"><span class="nome-ia">CopaBot</span><div class="md">${formatar(m.conteudo, env)}</div>
       <div class="acoes-msg"><button class="btn" type="button" data-copiar>${icone("i-copiar")}Copiar</button></div></div>`;
+    // Troca cada espaço reservado pelo quiz interativo
+    (env.quizzes || []).forEach((corpo, i) => {
+      const vaga = el.querySelector(`.quiz-vaga[data-quiz="${i}"]`);
+      if (vaga) vaga.replaceWith(criarQuiz(corpo, m.id != null ? `${m.id}.${i}` : null));
+    });
     el.querySelector("[data-copiar]").addEventListener("click", async (e) => {
       const b = e.currentTarget;
-      try { await navigator.clipboard.writeText(m.conteudo); b.innerHTML = icone("i-check") + "Copiado"; }
+      try { await navigator.clipboard.writeText(textoParaCopiar(m.conteudo)); b.innerHTML = icone("i-check") + "Copiado"; }
       catch { b.textContent = "Não foi possível copiar"; }
       setTimeout(() => { b.innerHTML = icone("i-copiar") + "Copiar"; }, 1600);
     });
@@ -834,8 +1049,19 @@ const API = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) ? API_
       desenharStatus(s);
     } catch (e) { area.innerHTML = `<p class="erro-texto">${esc(e.message)}</p>`; }
   }
+  const NOMES_PROVEDOR = { groq: "Groq", gemini: "Gemini" };
+  // Resultado do "Testar conexão": uma linha por chave; se o modelo sumiu, mostra os que a chave aceita
+  function desenharTeste(t) {
+    if (!t.testes || !t.testes.length) return `<p class="erro-texto">${esc(t.erro || "Nenhuma chave configurada.")}</p>`;
+    return `<div class="testes">${t.testes.map((x) => `
+      <div class="teste ${x.ok ? "ok" : "ruim"}">
+        <div><b>${NOMES_PROVEDOR[x.provedor] || esc(x.provedor)}</b> <span class="mono">${esc(x.chave)}</span> · <span class="mono">${esc(x.modelo)}</span></div>
+        <span>${x.ok ? `Respondeu em ${(x.ms / 1000).toFixed(1)} s.` : esc(x.erro)}</span>
+        ${x.modelos_disponiveis && x.modelos_disponiveis.length ? `<small>Modelos que esta chave aceita: ${x.modelos_disponiveis.map((m) => `<span class="mono">${esc(m)}</span>`).join(", ")}. Copie um deles para o campo do modelo na aba Configurações e salve.</small>` : ""}
+      </div>`).join("")}</div>`;
+  }
   function desenharStatus(s, teste) {
-    const nomes = { groq: "Groq", gemini: "Gemini" };
+    const nomes = NOMES_PROVEDOR;
     $("admin-status").innerHTML = `
       <div class="cartoes">
         <div class="cartao"><b>${s.totais.usuarios}</b><span>usuários</span></div>
@@ -849,7 +1075,7 @@ const API = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) ? API_
           <small>${k.respostas} respostas${k.ultimo_erro ? " · último aviso: " + esc(k.ultimo_erro) : ""}</small></div>
           ${k.status === "ativa" ? '<span class="pilula ok">Ativa</span>' : `<span class="pilula ruim">Em pausa (${k.pausa_segundos}s)</span>`}</div>`).join("")
         : '<p class="erro-texto">Nenhuma chave configurada. Preencha GROQ_API_KEY e/ou GEMINI_API_KEY no .env do backend.</p>'}</div>
-      ${teste ? `<p class="${teste.ok ? "" : "erro-texto"}">${teste.ok ? `Teste concluído: respondeu via ${nomes[teste.provedor]} (${esc(teste.modelo)}) em ${(teste.ms / 1000).toFixed(1)} s.` : esc(teste.erro)}</p>` : ""}
+      ${teste ? desenharTeste(teste) : ""}
       <p class="dica">A situação das chaves é contada em cada processo do servidor e volta a zero quando ele reinicia.</p>
       <div class="dlg-acoes"><button class="btn btn-contorno" type="button" id="status-atualizar">${icone("i-recarregar")}Atualizar</button><button class="btn btn-primario" type="button" id="status-testar">Testar conexão com a IA</button></div>`;
     $("status-atualizar").addEventListener("click", carregarStatus);

@@ -229,7 +229,7 @@ input[type="range"] { accent-color: var(--brand); width: 100%; }
 .aviso-lento { font-size: 13px; color: var(--muted); }
 
 /* Texto formatado (Markdown) das respostas */
-.md { overflow-wrap: anywhere; color: var(--ink-2); }
+.md { overflow-wrap: break-word; color: var(--ink-2); }
 .md > * + * { margin-top: 10px; }
 .md h1, .md h2, .md h3, .md h4 { color: var(--ink); margin-top: 18px; font-size: 20px; }
 .md h3, .md h4 { font-size: 18px; }
@@ -240,10 +240,56 @@ input[type="range"] { accent-color: var(--brand); width: 100%; }
 .md code { font-family: var(--font-mono); font-size: 0.9em; background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 4px; }
 .md pre { background: var(--surface-2); padding: 12px 14px; border-radius: var(--r-md); overflow-x: auto; }
 .md pre code { background: none; padding: 0; }
-.md table { border-collapse: collapse; width: 100%; font-size: 14px; display: block; overflow-x: auto; }
-.md th, .md td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
-.md th { background: var(--surface-2); color: var(--ink); }
+/* Tabelas: moldura que rola para o lado quando não cabe; as palavras nunca são quebradas no meio */
+.tabela-rolagem { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
+.md table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.45; }
+.md th, .md td { padding: 9px 12px; text-align: left; vertical-align: top; overflow-wrap: normal; word-break: normal; hyphens: manual; border-bottom: 1px solid var(--line); }
+.md th + th, .md td + td { border-left: 1px solid var(--line); }
+.md tbody tr:last-child td { border-bottom: 0; }
+.md th { background: var(--surface-2); color: var(--ink); font-weight: 600; white-space: nowrap; }
+.md tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
 .md hr { border: 0; border-top: 1px solid var(--line); }
+
+/* ---------- Quiz interativo: perguntas com botões, placar e gabarito no fim ---------- */
+.md .quiz { position: relative; overflow: hidden; margin-top: 14px; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
+.quiz-invalido { padding: 14px 16px; color: var(--muted); }
+.quiz-topo { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; }
+.quiz-icone { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--amber-soft); color: var(--amber-ink); }
+.quiz-icone svg { width: 18px; height: 18px; }
+.md .quiz-titulo { flex: 1; min-width: 0; margin: 0; font-size: 22px; line-height: 1.1; }
+.quiz-passo { flex: none; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.quiz-barra { height: 4px; background: var(--surface-2); }
+.quiz-barra i { display: block; height: 100%; background: var(--brand); transform: scaleX(0); transform-origin: left; transition: transform var(--medio) var(--ease); }
+.quiz-palco { padding: 16px; display: flex; flex-direction: column; gap: 14px; animation: surgir 260ms var(--ease) both; }
+.md .quiz-pergunta { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+.quiz-opcoes { display: grid; gap: 8px; }
+.quiz-opcao {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px 8px 8px; text-align: left;
+  border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 15px; cursor: pointer;
+  transition: border-color var(--rapido) var(--ease), background-color var(--rapido) var(--ease), transform var(--rapido) var(--ease);
+}
+.quiz-opcao:hover { border-color: var(--brand); background: var(--surface-2); }
+.quiz-opcao:active { transform: scale(0.985); }
+.quiz-opcao[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); color: var(--ink); }
+.quiz-letra { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--ink); font-family: var(--font-display); font-weight: 700; font-size: 17px; transition: background-color var(--rapido) var(--ease), color var(--rapido) var(--ease); }
+.quiz-opcao[aria-pressed="true"] .quiz-letra { background: var(--brand); color: var(--brand-ink); }
+.quiz-rodape { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.quiz-placar { display: flex; align-items: center; gap: 16px; padding: 4px 0 2px; }
+.quiz-placar strong { font-family: var(--font-display); font-size: 58px; line-height: 1; color: var(--brand-text); font-variant-numeric: tabular-nums; }
+.quiz-placar small { font-size: 30px; color: var(--muted); }
+.md .quiz-placar p { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink); }
+.md .quiz-revisao { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.md .quiz-revisao li { display: flex; gap: 10px; margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border-left: 4px solid var(--ok); }
+.md .quiz-revisao li.errado { border-left-color: var(--danger); }
+.quiz-marca { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--ok-soft); color: var(--ok); }
+.errado .quiz-marca { background: var(--danger-soft); color: var(--danger); }
+.quiz-marca svg { width: 14px; height: 14px; }
+.quiz-rev { min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.md .quiz-rev p { margin: 0; }
+.md .quiz-rev-pergunta { font-weight: 600; color: var(--ink); }
+.md .quiz-rev-certa b { color: var(--ok); }
+.md .quiz-rev-explica { color: var(--muted); }
+.quiz-confetes .confete { animation-iteration-count: 1; animation-delay: var(--atraso, 0s); }
 
 /* Boas-vindas de um chat novo */
 .boas-vindas { min-height: 100%; display: grid; place-items: center; padding: 32px 16px; }
@@ -275,6 +321,10 @@ input[type="range"] { accent-color: var(--brand); width: 100%; }
 .btn-enviar.ocupado svg { animation: girar 0.9s linear infinite; --logo-bola: var(--brand-ink); --logo-gomo: var(--brand); }
 .compositor-dica { max-width: var(--medida); margin: 6px auto 0; font-size: 12px; color: var(--muted); text-align: center; }
 .contador { font-variant-numeric: tabular-nums; margin-right: 6px; }
+.dica-teclado { margin-right: 4px; }
+/* Marca d'água fixa sob a caixa de pergunta: a IA pode errar */
+.marca-dagua { max-width: var(--medida); margin: 4px auto 0; font-size: 12px; color: var(--muted); text-align: center; user-select: none; }
+.marca-dagua svg { display: inline-block; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; color: var(--amber-ink); }
 .contador.alerta { color: var(--danger); font-weight: 600; }
 
 /* ---------- 9. Janelas (dialog) ---------- */
@@ -321,6 +371,11 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 600; padding: 2px 7px;
 .slots { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 16px; }
 .slot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--line); flex-wrap: wrap; }
 .slot small { color: var(--muted); display: block; }
+/* Resultado do teste de cada chave (painel do admin) */
+.testes { display: grid; gap: 8px; margin: 0 0 12px; }
+.teste { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border-left: 4px solid var(--ok); font-size: 14px; overflow-wrap: break-word; }
+.teste.ruim { border-left-color: var(--danger); }
+.teste small { color: var(--muted); }
 .estado-carregando { color: var(--muted); padding: 24px 0; }
 
 /* Aviso rápido */
@@ -372,6 +427,10 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 600; padding: 2px 7px;
   .tabela-usuarios td { border: 0; padding: 3px 0; }
   .acoes-usuario { justify-content: flex-start; margin-top: 6px; }
   .compositor-dica { font-size: 11px; }
+  .dica-teclado { display: none; }
+  .marca-dagua { font-size: 11px; }
+  .quiz-placar strong { font-size: 46px; }
+  .quiz-topo { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

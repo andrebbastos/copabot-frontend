@@ -153,7 +153,9 @@
         <textarea id="pergunta" rows="1" maxlength="2000" placeholder="Pergunte ao CopaBot..."></textarea>
         <button class="btn-enviar" type="submit" id="btn-enviar" aria-label="Enviar pergunta"><svg><use href="#i-enviar"/></svg></button>
       </div>
-      <p class="compositor-dica"><span class="contador" id="contador">0/2000</span> Enter envia, Shift + Enter quebra a linha. <b>Só assuntos de Copa do Mundo.</b></p>
+      <p class="compositor-dica"><span class="contador" id="contador">0/2000</span><span class="dica-teclado">Enter envia, Shift + Enter quebra a linha.</span> <b>Só assuntos de Copa do Mundo.</b></p>
+      <!-- Marca d'água fixa: lembra sempre que a IA pode errar -->
+      <p class="marca-dagua"><svg aria-hidden="true"><use href="#i-alerta"/></svg>O CopaBot pode cometer erros. Confira informações importantes.</p>
     </form>
   </main>
 </div>
@@ -170,8 +172,8 @@
       <article class="ajuda-item"><span class="ajuda-icone"><svg><use href="#i-balao"/></svg></span><div><h3>Conversando</h3><p>Digite a pergunta e tecle <b>Enter</b> (ou toque na bola). <b>Shift + Enter</b> pula linha. Ele lembra do que foi dito no chat, então pode continuar: "e quem foi o vice nesse ano?".</p></div></article>
       <article class="ajuda-item"><span class="ajuda-icone"><svg><use href="#i-pasta"/></svg></span><div><h3>Seus chats</h3><p>Use <b>Novo chat</b> para cada assunto. Renomeie ou exclua pelo topo da conversa e encontre chats antigos na busca. O histórico fica salvo na sua conta, mesmo depois de fechar o site.</p></div></article>
       <article class="ajuda-item"><span class="ajuda-icone"><svg><use href="#i-ideia"/></svg></span><div><h3>Perguntas melhores</h3><p>Peça o formato: "em tabela", "linha do tempo", "compare Pelé e Ronaldo em Copas" ou "resuma a Copa de 1970 em 5 tópicos".</p></div></article>
-      <article class="ajuda-item destaque"><span class="ajuda-icone"><svg><use href="#i-apito"/></svg></span><div><h3>Desafie seus amigos</h3><p>Peça "faça um quiz de 5 perguntas sobre a Copa de 2002" e responda no próprio chat. Ele corrige e explica cada resposta.</p></div></article>
-      <article class="ajuda-item"><span class="ajuda-icone"><svg><use href="#i-alerta"/></svg></span><div><h3>Limites</h3><p>A IA pode errar, principalmente em dados muito recentes (Copa de 2026 em diante). Confirme informações importantes no site oficial da FIFA.</p></div></article>
+      <article class="ajuda-item destaque"><span class="ajuda-icone"><svg><use href="#i-apito"/></svg></span><div><h3>Desafie seus amigos</h3><p>Peça "faça um quiz de 5 perguntas sobre a Copa de 2002". Responda clicando nas opções; no fim aparecem o placar, o gabarito e a explicação de cada resposta.</p></div></article>
+      <article class="ajuda-item"><span class="ajuda-icone"><svg><use href="#i-alerta"/></svg></span><div><h3>Limites</h3><p>O CopaBot conhece as Copas até a de 2026, mas, como toda IA, pode cometer erros em detalhes. Confirme informações importantes no site oficial da FIFA.</p></div></article>
     </div>
     <div class="atalhos">
       <span><kbd>Enter</kbd> enviar</span><span><kbd>Shift</kbd> + <kbd>Enter</kbd> nova linha</span><span><kbd>Esc</kbd> fechar janelas</span>
