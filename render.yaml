@@ -2,7 +2,7 @@
 # No Render: New > Blueprint > escolha este repositório.
 services:
   - type: web
-    name: copabot               # vira https://copabot.onrender.com (deve estar no CORS_ORIGINS da API)
+    name: copabot               # publicado em https://copabot-mzii.onrender.com (deve estar no CORS_ORIGINS da API)
     runtime: static
     buildCommand: echo "Site estatico, nada para compilar"
     staticPublishPath: .

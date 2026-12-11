@@ -58,7 +58,7 @@ Ordem: **1)** publique o backend, **2)** coloque a URL dele na `API_URL` e faça
 
 ### Depois do deploy
 
-O endereço do site (ex.: `https://copabot.onrender.com`) precisa estar no `CORS_ORIGINS` do backend. Se o Render der outro nome ao site, atualize lá. Sem isso, a API recusa o site com 403.
+O endereço do site (aqui: `https://copabot-mzii.onrender.com`) precisa estar no `CORS_ORIGINS` do backend. Se o Render der outro nome ao site, atualize lá. Sem isso, a API recusa o site com 403.
 
 ## Publicar no GitHub Pages (opcional)
 
